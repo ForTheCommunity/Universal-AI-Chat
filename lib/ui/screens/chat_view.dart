@@ -27,6 +27,7 @@ class ChatView extends StatefulWidget {
 
 class _ChatViewState extends State<ChatView> {
   final _scrollController = ScrollController();
+  String? _lastChatId;
   int _lastMessageCount = 0;
 
   @override
@@ -35,14 +36,19 @@ class _ChatViewState extends State<ChatView> {
     super.dispose();
   }
 
-  void _scrollToBottom() {
+  void _scrollToBottom({bool animate = true}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scrollController.hasClients) return;
-      _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOut,
-      );
+      final target = _scrollController.position.maxScrollExtent;
+      if (animate) {
+        _scrollController.animateTo(
+          target,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+      } else {
+        _scrollController.jumpTo(target);
+      }
     });
   }
 
@@ -56,7 +62,14 @@ class _ChatViewState extends State<ChatView> {
         final platformsByUid = state.platformsByUid;
         final settings = state.settings;
 
-        if (chat != null && chat.messages.length != _lastMessageCount) {
+        final chatChanged = chat?.id != _lastChatId;
+        if (chatChanged) {
+          _lastChatId = chat?.id;
+          _lastMessageCount = chat?.messages.length ?? 0;
+          if (chat != null && chat.messages.isNotEmpty) {
+            _scrollToBottom(animate: false);
+          }
+        } else if (chat != null && chat.messages.length != _lastMessageCount) {
           _lastMessageCount = chat.messages.length;
           _scrollToBottom();
         }
@@ -114,6 +127,7 @@ class _ChatViewState extends State<ChatView> {
                   }
 
                   return ListView.separated(
+                    key: ValueKey(chat?.id),
                     controller: _scrollController,
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                     itemCount: turns.length,
