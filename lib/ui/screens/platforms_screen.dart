@@ -359,6 +359,7 @@ class _PlatformEditorDialogState extends State<_PlatformEditorDialog> {
       content: SizedBox(
         width: 520,
         child: SingleChildScrollView(
+          padding: const EdgeInsets.only(top: 10),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
