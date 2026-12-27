@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.1
+Type=Application
+Terminal=false
+Name=Universal AI Chat
+Comment=Cross-platform multi-provider AI chat studio
+Exec=universal_ai_chat %u
+Icon=io.gitlab.ForTheCommunity.universal_ai_chat
+Categories=Utility;Network;
+StartupWMClass=io.gitlab.ForTheCommunity.universal_ai_chat

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.gitlab.ForTheCommunity.universal_ai_chat</id>
+  <name>Universal AI Chat</name>
+  <summary>Cross-platform multi-provider AI chat studio</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <description>
+    <p>
+      Universal AI Chat lets you chat with multiple AI providers simultaneously
+      (OpenAI, Anthropic Claude, Google Gemini, Groq, Mistral, OpenRouter,
+      Ollama, and custom OpenAI-compatible servers) side-by-side or stacked.
+    </p>
+    <p>
+      All conversations are saved locally as individual Markdown files, and
+      desktop API keys are encrypted at rest with a user PIN (AES-256-GCM).
+    </p>
+  </description>
+  <launchable type="desktop-id">io.gitlab.ForTheCommunity.universal_ai_chat.desktop</launchable>
+  <url type="homepage">https://gitlab.com/ForTheCommunity/universal-ai-chat</url>
+  <url type="bugtracker">https://gitlab.com/ForTheCommunity/universal-ai-chat/-/issues</url>
+  <developer id="io.gitlab.ForTheCommunity">
+    <name>ForTheCommunity</name>
+  </developer>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="1.0.0" date="2026-12-27">
+      <description>
+        <p>Initial release of Universal AI Chat.</p>
+      </description>
+    </release>
+  </releases>
+</component>

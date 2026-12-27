@@ -1,0 +1,45 @@
+# Clean
+clean:
+    rm -rf build
+    rm -rf repo
+    rm -rf builddir
+    rm -rf build-dir
+    rm -rf .flatpak-builder
+    rm -rfv universal_ai_chat.flatpak
+    -flatpak uninstall io.gitlab.ForTheCommunity.universal_ai_chat -y
+
+# 0. Generate offline Flatpak manifest & pubspec sources via flatpak-flutter
+generate:
+    flatpak-flutter --app-module universal_ai_chat flatpak-flutter.yml
+
+# 1. Flatpak Build [with local tooling]
+build:
+    clear
+    just clean
+    flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    flatpak install flathub org.freedesktop.Sdk//25.08 org.freedesktop.Platform//25.08 org.freedesktop.Sdk.Extension.llvm20/x86_64/25.08 --user -y
+    flatpak-builder --repo=repo --force-clean --sandbox --user build io.gitlab.ForTheCommunity.universal_ai_chat.yml
+    flatpak build-bundle repo universal_ai_chat.flatpak io.gitlab.ForTheCommunity.universal_ai_chat
+
+# 2. Flatpak Install [Installs built flatpak package]
+install:
+    flatpak install --user ./universal_ai_chat.flatpak -y
+
+# Flatpak Run [Runs installed Flatpak package]
+run:
+    flatpak run io.gitlab.ForTheCommunity.universal_ai_chat
+
+# 3. Manifest Lint Check
+lint_check:
+    flatpak install flathub org.flatpak.Builder
+    flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest io.gitlab.ForTheCommunity.universal_ai_chat.yml
+    flatpak run --command=flatpak-builder-lint org.flatpak.Builder repo repo
+
+# Build in Sandboxed/Isolated Container and install it
+s_build:
+    clear
+    just clean
+    flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    flatpak install flathub org.freedesktop.Sdk//25.08 org.freedesktop.Platform//25.08 org.freedesktop.Sdk.Extension.llvm20/x86_64/25.08 --user -y
+    flatpak install flathub org.flatpak.Builder --user -y
+    flatpak run --command=flathub-build org.flatpak.Builder --install io.gitlab.ForTheCommunity.universal_ai_chat.yml
