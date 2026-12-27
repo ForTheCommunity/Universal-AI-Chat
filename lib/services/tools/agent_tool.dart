@@ -4,6 +4,9 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 
+import '../../models/ai_platform.dart';
+import '../../models/chat_attachment.dart';
+import '../../models/provider_type.dart';
 import '../providers/provider_client.dart';
 
 /// Built-in zero-config on-device tools (`current_datetime`, `read_url`, `web_search`).
@@ -56,6 +59,24 @@ class BuiltInTools {
         },
       },
       'required': ['query'],
+    },
+    sourceLabel: 'Built-in',
+  );
+
+  static const ToolDefinition generateImageDef = ToolDefinition(
+    name: 'generate_image',
+    description:
+        'Generates an image from a detailed text prompt and displays it directly in the chat. Use this whenever the user asks you to create, draw, or generate an image or picture.',
+    parametersSchema: {
+      'type': 'object',
+      'properties': {
+        'prompt': {
+          'type': 'string',
+          'description':
+              'Detailed visual description of the image to generate.',
+        },
+      },
+      'required': ['prompt'],
     },
     sourceLabel: 'Built-in',
   );
@@ -193,6 +214,142 @@ class BuiltInTools {
     } finally {
       client.close();
     }
+  }
+
+  /// Generates an image using the active platform's provider API (Gemini or OpenAI)
+  /// so users never have to manually switch models just to generate an image.
+  static Future<({String summary, ChatAttachment attachment})> runGenerateImage({
+    required AiPlatform platform,
+    required String prompt,
+  }) async {
+    final trimmed = prompt.trim();
+    if (trimmed.isEmpty) {
+      throw Exception('Image prompt cannot be empty.');
+    }
+
+    if (platform.providerType == ProviderType.gemini) {
+      final baseUrl = normalizeBaseUrl(
+        platform.apiUrl,
+        platform.providerType.defaultBaseUrl,
+      );
+      final uri = Uri.parse(
+        '$baseUrl/models/gemini-2.5-flash-image:generateContent?key=${Uri.encodeQueryComponent(platform.apiKey.trim())}',
+      );
+      final res = await http
+          .post(
+            uri,
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'contents': [
+                {
+                  'role': 'user',
+                  'parts': [
+                    {'text': trimmed},
+                  ],
+                },
+              ],
+              'generationConfig': {
+                'responseModalities': ['TEXT', 'IMAGE'],
+              },
+            }),
+          )
+          .timeout(const Duration(seconds: 60));
+
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw Exception(
+          'Gemini image generation failed (HTTP ${res.statusCode}): ${res.body}',
+        );
+      }
+
+      final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+      final candidates = decoded['candidates'] as List<dynamic>? ?? const [];
+      for (final cand in candidates) {
+        final content =
+            (cand as Map<String, dynamic>)['content'] as Map<String, dynamic>?;
+        final parts = content?['parts'] as List<dynamic>? ?? const [];
+        for (final rawPart in parts) {
+          final part = rawPart as Map<String, dynamic>;
+          final inline = (part['inlineData'] ?? part['inline_data'])
+              as Map<String, dynamic>?;
+          if (inline == null) continue;
+          final data = inline['data']?.toString() ?? '';
+          if (data.isEmpty) continue;
+          final mime = (inline['mimeType'] ?? inline['mime_type'])?.toString() ??
+              'image/png';
+          final ext = mime.contains('jpeg') || mime.contains('jpg')
+              ? 'jpg'
+              : mime.contains('webp')
+                  ? 'webp'
+                  : 'png';
+          final ts = DateTime.now().microsecondsSinceEpoch;
+          return (
+            summary: 'Image generated and displayed to the user.',
+            attachment: ChatAttachment(
+              id: 'gen_img_$ts',
+              name: 'generated_image.$ext',
+              mimeType: mime,
+              base64Data: data,
+              sizeBytes: (data.length * 3) ~/ 4,
+            ),
+          );
+        }
+      }
+      throw Exception('Gemini did not return an image in the response.');
+    }
+
+    if (platform.providerType == ProviderType.openai) {
+      final baseUrl = normalizeBaseUrl(
+        platform.apiUrl,
+        platform.providerType.defaultBaseUrl,
+      );
+      final uri = Uri.parse('$baseUrl/images/generations');
+      final res = await http
+          .post(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              if (platform.apiKey.trim().isNotEmpty)
+                'Authorization': 'Bearer ${platform.apiKey.trim()}',
+            },
+            body: jsonEncode({
+              'model': 'gpt-image-1',
+              'prompt': trimmed,
+              'size': '1024x1024',
+            }),
+          )
+          .timeout(const Duration(seconds: 60));
+
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw Exception(
+          'OpenAI image generation failed (HTTP ${res.statusCode}): ${res.body}',
+        );
+      }
+
+      final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+      final dataList = decoded['data'] as List<dynamic>? ?? const [];
+      if (dataList.isNotEmpty) {
+        final item = dataList.first as Map<String, dynamic>;
+        final b64 = item['b64_json']?.toString() ?? '';
+        if (b64.isNotEmpty) {
+          final ts = DateTime.now().microsecondsSinceEpoch;
+          return (
+            summary: 'Image generated and displayed to the user.',
+            attachment: ChatAttachment(
+              id: 'gen_img_$ts',
+              name: 'generated_image.png',
+              mimeType: 'image/png',
+              base64Data: b64,
+              sizeBytes: (b64.length * 3) ~/ 4,
+            ),
+          );
+        }
+      }
+      throw Exception('OpenAI did not return base64 image data.');
+    }
+
+    throw Exception(
+      'Image generation is not supported for ${platform.providerType.displayName}.',
+    );
   }
 
   /// Extracts clean readable text from HTML using `package:html` DOM parsing.

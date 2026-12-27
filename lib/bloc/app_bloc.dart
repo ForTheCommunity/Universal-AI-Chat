@@ -867,6 +867,9 @@ class AppBloc extends Bloc<AppEvent, AppState> {
                 : ToolTraceStatus.completed,
             durationMs: res.durationMs,
           );
+          if (res.attachment != null) {
+            generatedAttachments.add(res.attachment!);
+          }
           wireMessages.add(
             WireToolResultMessage(
               toolCallId: call.id,
@@ -877,7 +880,12 @@ class AppBloc extends Bloc<AppEvent, AppState> {
           );
         }
 
-        patch(toolTraces: List<ToolTraceItem>.from(traces));
+        patch(
+          toolTraces: List<ToolTraceItem>.from(traces),
+          attachments: generatedAttachments.isNotEmpty
+              ? List<ChatAttachment>.from(generatedAttachments)
+              : null,
+        );
       }
     } catch (e) {
       if (!token.isCancelled) {

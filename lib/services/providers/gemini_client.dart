@@ -292,6 +292,8 @@ class GeminiClient implements ProviderClient {
       }
     }
 
+    final isImageGenModel = platform.model.trim().toLowerCase().contains('image');
+
     final generationConfig = <String, dynamic>{};
     if (platform.temperature != null) {
       generationConfig['temperature'] = platform.temperature;
@@ -302,7 +304,9 @@ class GeminiClient implements ProviderClient {
     if (platform.maxTokens != null) {
       generationConfig['maxOutputTokens'] = platform.maxTokens;
     }
-    if (platform.reasoning) {
+    if (isImageGenModel) {
+      generationConfig['responseModalities'] = const ['TEXT', 'IMAGE'];
+    } else if (platform.reasoning) {
       generationConfig['thinkingConfig'] = {
         'includeThoughts': true,
       };
@@ -313,7 +317,7 @@ class GeminiClient implements ProviderClient {
       if (generationConfig.isNotEmpty) 'generationConfig': generationConfig,
     };
 
-    if (platform.systemPrompt.trim().isNotEmpty) {
+    if (platform.systemPrompt.trim().isNotEmpty && !isImageGenModel) {
       body['systemInstruction'] = {
         'parts': [
           {'text': platform.systemPrompt.trim()},
@@ -321,7 +325,7 @@ class GeminiClient implements ProviderClient {
       };
     }
 
-    if (tools.isNotEmpty) {
+    if (tools.isNotEmpty && !isImageGenModel) {
       body['tools'] = [
         {
           'functionDeclarations': tools
