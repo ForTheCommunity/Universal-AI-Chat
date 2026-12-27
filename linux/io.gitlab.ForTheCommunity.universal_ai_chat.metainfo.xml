@@ -24,9 +24,9 @@
   </developer>
   <content_rating type="oars-1.1" />
   <releases>
-    <release version="1.0.0" date="2026-12-27">
+    <release version="0.1.0-beta.1" date="2026-12-27">
       <description>
-        <p>Initial release of Universal AI Chat.</p>
+        <p>First beta release of Universal AI Chat.</p>
       </description>
     </release>
   </releases>

@@ -2,7 +2,7 @@ name: universal_ai_chat
 description: "A simple cross-platform app for chatting with AI."
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 0.1.0-beta.1+1
 
 environment:
   sdk: ^3.14.4
