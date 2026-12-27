@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.1
+Type=Application
+Terminal=false
+Name=Universal AI Chat
+Comment=Chat with multiple AI
+Exec=universal_ai_chat %u
+Icon=icon
+Categories=Utility;Network;
+StartupWMClass=io.gitlab.ForTheCommunity.universal_ai_chat
