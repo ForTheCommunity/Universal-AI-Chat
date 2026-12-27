@@ -8,7 +8,7 @@
 PRODUCT_NAME = universal_ai_chat
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.example.universalAiChat
+PRODUCT_BUNDLE_IDENTIFIER = io.gitlab.ForTheCommunity.universal_ai_chat
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 com.example. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 ForTheCommunity. All rights reserved.

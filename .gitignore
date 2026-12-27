@@ -48,4 +48,19 @@ app.*.map.json
 .widget_preview/
 
 
+# Custom Ignores
+android/.kotlin/sessions/kotlin-compiler-*.salive
+*.freezed.dart
+*.g.dart
+build_deps_dir
+releases
+target
+snap
+*.apk
+*.AppImage
+*.flatpak
+*.tar
+*.gz
+*.tar.gz
+*.zip
 ignored_dir/
