@@ -1,0 +1,295 @@
+# this ci script is copied from CI/CD build script for Hydroxy RC
+# https://gitlab.com/ForTheCommunity/HydroxyTorrent/-/blob/main/.gitlab-ci.yml?ref_type=heads
+# both app has same architecture. 
+
+stages:
+  - build
+  - release
+
+variables:
+  FLUTTER_VERSION: "3.50.4"
+  FLUTTER_IMAGE: "forthecommunity/flutter:3.50.4"
+  GLAB_VERSION: "1.74.0"
+  GITHUB_REPO: "ForTheCommunity/universal-ai-chat"
+
+.build_rules:
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v/'
+    - if: '$CI_COMMIT_TAG =~ /^pre-release-v/'
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+
+.tag_release_rules:
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v/'
+    - if: '$CI_COMMIT_TAG =~ /^pre-release-v/'
+
+
+#  UNIVERSAL AI CHAT — Android APKs (Android 7+ / API 24+)
+build_android:
+  stage: build
+  image: $FLUTTER_IMAGE
+  extends: .build_rules
+  script:
+    - set -euo pipefail
+    - apt-get update -y && apt-get install -y curl git wget unzip
+
+    # Download signing keystore from GitLab Secure Files (if configured)
+    - wget -q "https://gitlab.com/gitlab-org/cli/-/releases/v${GLAB_VERSION}/downloads/glab_${GLAB_VERSION}_linux_amd64.deb"
+    - apt-get install -y "./glab_${GLAB_VERSION}_linux_amd64.deb"
+    - glab auth login --job-token "$CI_JOB_TOKEN" --hostname "$CI_SERVER_FQDN" --api-protocol "$CI_SERVER_PROTOCOL"
+    - glab -R "$CI_PROJECT_PATH" securefile download --all --output-dir .secure_files || true
+    - |
+      KEYSTORE_FILE=$(find "$CI_PROJECT_DIR/.secure_files" -maxdepth 2 \( -name "*.jks" -o -name "*.keystore" \) 2>/dev/null | head -n 1 || true)
+      if [ -n "$KEYSTORE_FILE" ]; then
+        export FTC_UAC_APK_KEYSTORE_PATH="$KEYSTORE_FILE"
+      fi
+
+    - mkdir -p releases
+
+    - flutter pub get
+    - dart run build_runner build
+
+    # Universal APK
+    - flutter build apk --release
+    - mv build/app/outputs/flutter-apk/app-release.apk "$CI_PROJECT_DIR/releases/universal_ai_chat_universal.apk"
+
+    # Split-per-ABI APKs
+    - flutter build apk --release --split-per-abi
+    - mv build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "$CI_PROJECT_DIR/releases/universal_ai_chat_armeabi-v7a.apk"
+    - mv build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$CI_PROJECT_DIR/releases/universal_ai_chat_arm64-v8a.apk"
+    - mv build/app/outputs/flutter-apk/app-x86_64-release.apk "$CI_PROJECT_DIR/releases/universal_ai_chat_x86_64.apk"
+
+  artifacts:
+    expire_in: 2 hours
+    paths:
+      - releases/
+
+
+#  UNIVERSAL AI CHAT — Linux Tarball + AppImage + Web UI
+build_linux_web:
+  stage: build
+  image: $FLUTTER_IMAGE
+  extends: .build_rules
+  script:
+    - set -euo pipefail
+    - apt-get update -y
+    - apt-get install -y curl git wget unzip xz-utils zip libglu1-mesa build-essential libgtk-3-dev clang lld llvm cmake ninja-build pkg-config liblzma-dev file
+
+    - mkdir -p releases build_deps_dir
+
+    - flutter config --enable-linux-desktop --enable-web
+    - flutter pub get
+    - dart run build_runner build
+
+    # 1. Linux desktop build -> .tar.gz + AppImage
+    - flutter build linux --release
+    - mkdir -p dist/universal_ai_chat
+    - cp -r build/linux/x64/release/bundle/* dist/universal_ai_chat/
+    - tar -czf "$CI_PROJECT_DIR/releases/universal_ai_chat_x86_64_linux.tar.gz" -C dist universal_ai_chat
+
+    - wget -q -P "$CI_PROJECT_DIR/build_deps_dir" -nc https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+    - chmod +x "$CI_PROJECT_DIR/build_deps_dir/appimagetool-x86_64.AppImage"
+    - rm -rf AppImage/AppDir/usr/bin
+    - mkdir -p AppImage/AppDir/usr/bin
+    - cp -r build/linux/x64/release/bundle/* AppImage/AppDir/usr/bin/
+    - chmod +x AppImage/AppDir/AppRun
+    - APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 "$CI_PROJECT_DIR/build_deps_dir/appimagetool-x86_64.AppImage" AppImage/AppDir "$CI_PROJECT_DIR/releases/universal_ai_chat_x86_64_linux.AppImage"
+
+    # 2. Web UI build -> .tar.gz
+    - flutter build web --release
+    - tar -czf "$CI_PROJECT_DIR/releases/universal_ai_chat_web_ui.tar.gz" -C build/web .
+
+  artifacts:
+    expire_in: 2 hours
+    paths:
+      - releases/
+
+
+#  UNIVERSAL AI CHAT — Linux Flatpak
+build_flatpak:
+  stage: build
+  image: ubuntu:latest
+  extends: .build_rules
+  variables:
+    DEBIAN_FRONTEND: noninteractive
+  script:
+    - set -euo pipefail
+    - mkdir -p releases
+    - FLATPAK_FILENAME="universal_ai_chat_x86_64.flatpak"
+
+    - apt-get update -y
+    - apt-get install -y flatpak flatpak-builder git curl
+    - apt-get clean && rm -rf /var/lib/apt/lists/*
+
+    - flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    - flatpak install flathub org.freedesktop.Platform//25.08 org.freedesktop.Sdk//25.08 org.freedesktop.Sdk.Extension.llvm20//25.08 -y
+
+    - cd flatpak
+    - 'sed -i "s/commit: .*/commit: $CI_COMMIT_SHA/" io.gitlab.ForTheCommunity.universal_ai_chat.yml'
+    - flatpak-builder --install-deps-from=flathub --repo=repo --force-clean --disable-cache build-dir io.gitlab.ForTheCommunity.universal_ai_chat.yml
+    - flatpak build-bundle repo "$CI_PROJECT_DIR/releases/$FLATPAK_FILENAME" io.gitlab.ForTheCommunity.universal_ai_chat
+
+  artifacts:
+    expire_in: 2 hours
+    paths:
+      - releases/
+
+
+#  UNIVERSAL AI CHAT — Windows (Portable ZIP / Inno Setup Installer)
+build_windows:
+  stage: build
+  tags:
+    - saas-windows-medium-amd64
+  extends: .build_rules
+  script:
+    - $ErrorActionPreference = "Stop"
+    - New-Item -ItemType Directory -Force -Path releases | Out-Null
+
+    - git clone --depth 1 --branch "$env:FLUTTER_VERSION" https://github.com/flutter/flutter.git C:\flutter
+    - $env:PATH = "C:\flutter\bin;$env:PATH"
+
+    - flutter config --no-analytics --enable-windows-desktop
+    - flutter pub get
+    - dart run build_runner build
+    - flutter build windows --release
+
+    # Package portable ZIP (and Inno Setup installer if windows\installer.iss exists)
+    - Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "releases\universal_ai_chat_x86_64_windows.zip" -Force
+    - |
+      if (Test-Path "windows\installer.iss") {
+        choco install innosetup --confirm --no-progress
+        $env:PATH = "C:\Program Files (x86)\Inno Setup 6;$env:PATH"
+        $APP_VERSION = ((Get-Content pubspec.yaml | Select-String -Pattern '^version:' | Select-Object -First 1).Line -split '\s+')[1].Split('+')[0].Trim()
+        iscc.exe "windows\installer.iss" "/DAppVersion=$APP_VERSION"
+        Copy-Item -Path "installers\*.exe" -Destination "$env:CI_PROJECT_DIR\releases\" -Force
+      }
+
+  artifacts:
+    expire_in: 2 hours
+    paths:
+      - releases/
+
+
+#  UNIVERSAL AI CHAT — macOS (.dmg)
+build_macos:
+  stage: build
+  tags:
+    - saas-macos-medium-m1
+  image: macos-15-xcode-16
+  extends: .build_rules
+  script:
+    - set -euo pipefail
+    - git clone --depth 1 --branch "${FLUTTER_VERSION}" https://github.com/flutter/flutter.git "$HOME/flutter"
+    - export PATH="$HOME/flutter/bin:$PATH"
+    - flutter config --no-analytics --enable-macos-desktop
+
+    - mkdir -p releases
+
+    - flutter pub get
+    - dart run build_runner build
+    - flutter build macos --release
+
+    - rm -rf dmg_staging
+    - mkdir -p dmg_staging
+    - cp -R build/macos/Build/Products/Release/universal_ai_chat.app dmg_staging/
+    - ln -s /Applications dmg_staging/Applications
+    - hdiutil create -volname "Universal AI Chat" -srcfolder dmg_staging -ov -format UDZO "$CI_PROJECT_DIR/releases/universal_ai_chat_universal_macos.dmg"
+
+  artifacts:
+    expire_in: 2 hours
+    paths:
+      - releases/
+
+
+#  UNIFY CHECKSUMS & PUBLISH GITLAB RELEASE (Generic Package Registry)
+publish_gitlab_release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  extends: .tag_release_rules
+  needs:
+    - job: build_android
+      artifacts: true
+    - job: build_linux_web
+      artifacts: true
+    - job: build_flatpak
+      artifacts: true
+    - job: build_windows
+      artifacts: true
+    - job: build_macos
+      artifacts: true
+  script:
+    - set -euo pipefail
+    - apk add --no-cache curl jq coreutils
+    - cd releases
+    - rm -f SHA256SUMS.txt
+    - sha256sum * | sort -k2 > SHA256SUMS.txt
+    - cat SHA256SUMS.txt
+
+    - PACKAGE_VERSION="${CI_COMMIT_TAG#v}"
+    - PACKAGE_VERSION_ENCODED=$(printf '%s' "$PACKAGE_VERSION" | sed 's/+/%2B/g')
+    - BASE_URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/universal_ai_chat/${PACKAGE_VERSION_ENCODED}"
+
+    - |
+      set --
+      for file in *; do
+        [ -f "$file" ] || continue
+        echo "Uploading $file to GitLab Package Registry..."
+        curl --fail --silent --show-error \
+          --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+          --upload-file "$file" \
+          "${BASE_URL}/${file}"
+        set -- "$@" --assets-link "{\"name\":\"${file}\",\"url\":\"${BASE_URL}/${file}\"}"
+      done
+
+      case "$CI_COMMIT_TAG" in
+        pre-release-v*) RELEASE_NAME="Pre-release ${CI_COMMIT_TAG}" ;;
+        *) RELEASE_NAME="Release ${CI_COMMIT_TAG}" ;;
+      esac
+
+      release-cli create \
+        --name "${RELEASE_NAME}" \
+        --tag-name "${CI_COMMIT_TAG}" \
+        --description "Automated GitLab CI/CD release (Android, Linux, Flatpak, AppImage, Windows, macOS, Web) for ${CI_COMMIT_TAG}" \
+        "$@"
+
+  artifacts:
+    expire_in: 1 hour
+    paths:
+      - releases/
+
+
+# MIRROR UNIFIED RELEASE TO GITHUB
+publish_github_release:
+  stage: release
+  image: alpine:latest
+  extends: .tag_release_rules
+  needs:
+    - job: publish_gitlab_release
+      artifacts: true
+  script:
+    - set -euo pipefail
+    - apk add --no-cache github-cli
+    - |
+      if [ -z "${Gitlab2GithubBinariesMirrorPATToken:-}" ]; then
+        echo "ERROR: Gitlab2GithubBinariesMirrorPATToken CI/CD variable is not set!"
+        exit 1
+      fi
+      export GH_TOKEN="${Gitlab2GithubBinariesMirrorPATToken}"
+
+      case "$CI_COMMIT_TAG" in
+        pre-release-v*)
+          RELEASE_NAME="Pre-release ${CI_COMMIT_TAG}"
+          gh release create "${CI_COMMIT_TAG}" releases/* \
+            --repo "${GITHUB_REPO}" \
+            --title "${RELEASE_NAME}" \
+            --prerelease \
+            --generate-notes
+          ;;
+        *)
+          RELEASE_NAME="Release ${CI_COMMIT_TAG}"
+          gh release create "${CI_COMMIT_TAG}" releases/* \
+            --repo "${GITHUB_REPO}" \
+            --title "${RELEASE_NAME}" \
+            --generate-notes
+          ;;
+      esac
