@@ -29,27 +29,6 @@ class _ChatViewState extends State<ChatView> {
   final _scrollController = ScrollController();
   int _lastMessageCount = 0;
 
-  static const _starterPrompts = [
-    (
-      icon: Icons.compare_arrows_rounded,
-      title: 'Compare explanations',
-      prompt:
-          'Explain how WebSockets differ from Server-Sent Events in 5 concise bullet points.',
-    ),
-    (
-      icon: Icons.code_rounded,
-      title: 'Write cross-platform code',
-      prompt:
-          'Write a clean Dart function to retry an async HTTP call with exponential backoff and jitter.',
-    ),
-    (
-      icon: Icons.lightbulb_outline_rounded,
-      title: 'Brainstorm architecture',
-      prompt:
-          'Give me 3 creative ways to design an offline-first sync engine for a mobile + desktop app.',
-    ),
-  ];
-
   @override
   void dispose() {
     _scrollController.dispose();
@@ -130,8 +109,6 @@ class _ChatViewState extends State<ChatView> {
                               .map((id) => platformsByUid[id])
                               .whereType<AiPlatform>()
                               .toList(),
-                      onPromptSelected: (p) =>
-                          bloc.add(AppEvent.messageSent(text: p)),
                       onOpenPlatforms: widget.onOpenPlatforms,
                     );
                   }
@@ -608,137 +585,57 @@ class _EmptyChatCanvas extends StatelessWidget {
   const _EmptyChatCanvas({
     required this.hasPlatforms,
     required this.activePlatforms,
-    required this.onPromptSelected,
     required this.onOpenPlatforms,
   });
 
   final bool hasPlatforms;
   final List<AiPlatform> activePlatforms;
-  final ValueChanged<String> onPromptSelected;
   final VoidCallback onOpenPlatforms;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
+    if (!hasPlatforms) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Icon(
-                  Icons.auto_awesome_rounded,
-                  size: 30,
-                  color: scheme.onPrimaryContainer,
-                ),
-              ),
-              const SizedBox(height: 16),
               Text(
-                hasPlatforms
-                    ? 'Ask once, compare everywhere'
-                    : 'Connect your first AI provider',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
+                'Connect your first AI provider',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
-                textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 8),
-              Text(
-                hasPlatforms
-                    ? 'Stream replies from multiple models in parallel with optional reasoning traces and agent tools.'
-                    : 'Configure OpenAI, Anthropic Claude, Google Gemini, Groq, Mistral, OpenRouter, or local Ollama.',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                textAlign: TextAlign.center,
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: onOpenPlatforms,
+                icon: const Icon(Icons.add),
+                label: const Text('Configure AI Platforms'),
               ),
-              if (activePlatforms.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    for (final p in activePlatforms)
-                      Chip(
-                        avatar: PlatformAvatar(
-                          providerType: p.providerType,
-                          size: 20,
-                        ),
-                        label: Text('${p.name} (${p.model})'),
-                      ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 24),
-              if (!hasPlatforms)
-                FilledButton.icon(
-                  onPressed: onOpenPlatforms,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Configure AI Platforms'),
-                )
-              else
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    for (final item in _ChatViewState._starterPrompts)
-                      SizedBox(
-                        width: 210,
-                        child: Card(
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(16),
-                            onTap: () => onPromptSelected(item.prompt),
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Icon(
-                                    item.icon,
-                                    size: 20,
-                                    color: scheme.primary,
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    item.title,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleSmall
-                                        ?.copyWith(fontWeight: FontWeight.w700),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    item.prompt,
-                                    maxLines: 3,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall
-                                        ?.copyWith(
-                                          color: scheme.onSurfaceVariant,
-                                        ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
             ],
           ),
+        ),
+      );
+    }
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          children: [
+            for (final p in activePlatforms)
+              Chip(
+                avatar: PlatformAvatar(
+                  providerType: p.providerType,
+                  size: 20,
+                ),
+                label: Text('${p.name} • ${p.model}'),
+              ),
+          ],
         ),
       ),
     );

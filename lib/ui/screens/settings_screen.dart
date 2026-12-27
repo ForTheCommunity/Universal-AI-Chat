@@ -25,9 +25,9 @@ class SettingsScreen extends StatelessWidget {
               Text(
                 'Providers & Agents',
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               const SizedBox(height: 8),
               Card(
@@ -50,9 +50,9 @@ class SettingsScreen extends StatelessWidget {
               Text(
                 'Appearance',
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               const SizedBox(height: 8),
               Card(
@@ -75,17 +75,18 @@ class SettingsScreen extends StatelessWidget {
               Text(
                 'Chat Experience',
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               const SizedBox(height: 8),
               Card(
                 child: Column(
                   children: [
                     SwitchListTile(
-                      title:
-                          const Text('Side-by-side comparison on wide screens'),
+                      title: const Text(
+                        'Side-by-side comparison on wide screens',
+                      ),
                       subtitle: const Text(
                         'Compare multiple models in columns when space permits',
                       ),
@@ -112,9 +113,9 @@ class SettingsScreen extends StatelessWidget {
               Text(
                 'Security & Local Files',
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               const SizedBox(height: 8),
               Card(
@@ -178,9 +179,9 @@ class SettingsScreen extends StatelessWidget {
               Text(
                 'Data & Privacy',
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.error,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  color: Theme.of(context).colorScheme.error,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               const SizedBox(height: 8),
               Card(
@@ -217,16 +218,6 @@ class SettingsScreen extends StatelessWidget {
                       bloc.add(const AppEvent.allChatsCleared());
                     }
                   },
-                ),
-              ),
-              const SizedBox(height: 20),
-              Center(
-                child: Text(
-                  'Universal AI Chat • Cross-Platform Flutter Studio (Android 7+, iOS, Desktop, Web)',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                  textAlign: TextAlign.center,
                 ),
               ),
             ],
@@ -269,8 +260,9 @@ class SettingsScreen extends StatelessWidget {
                 TextField(
                   controller: confirmCtrl,
                   obscureText: true,
-                  decoration:
-                      const InputDecoration(labelText: 'Confirm New PIN'),
+                  decoration: const InputDecoration(
+                    labelText: 'Confirm New PIN',
+                  ),
                 ),
                 if (error != null) ...[
                   const SizedBox(height: 10),
@@ -294,7 +286,9 @@ class SettingsScreen extends StatelessWidget {
               onPressed: () async {
                 final newPin = newCtrl.text.trim();
                 if (newPin.length < 4) {
-                  setState(() => error = 'New PIN must be at least 4 characters.');
+                  setState(
+                    () => error = 'New PIN must be at least 4 characters.',
+                  );
                   return;
                 }
                 if (newPin != confirmCtrl.text.trim()) {
