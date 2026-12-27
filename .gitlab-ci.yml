@@ -65,8 +65,8 @@ build_android:
       - releases/
 
 
-#  UNIVERSAL AI CHAT — Linux Tarball + AppImage + Web UI
-build_linux_web:
+#  UNIVERSAL AI CHAT — Linux Tarball + AppImage
+build_linux:
   stage: build
   image: $FLUTTER_IMAGE
   extends: .build_rules
@@ -77,11 +77,11 @@ build_linux_web:
 
     - mkdir -p releases build_deps_dir
 
-    - flutter config --enable-linux-desktop --enable-web
+    - flutter config --enable-linux-desktop
     - flutter pub get
     - dart run build_runner build
 
-    # 1. Linux desktop build -> .tar.gz + AppImage
+    # Linux desktop build -> .tar.gz + AppImage
     - flutter build linux --release
     - mkdir -p dist/universal_ai_chat
     - cp -r build/linux/x64/release/bundle/* dist/universal_ai_chat/
@@ -94,10 +94,6 @@ build_linux_web:
     - cp -r build/linux/x64/release/bundle/* AppImage/AppDir/usr/bin/
     - chmod +x AppImage/AppDir/AppRun
     - APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 "$CI_PROJECT_DIR/build_deps_dir/appimagetool-x86_64.AppImage" AppImage/AppDir "$CI_PROJECT_DIR/releases/universal_ai_chat_x86_64_linux.AppImage"
-
-    # 2. Web UI build -> .tar.gz
-    - flutter build web --release
-    - tar -czf "$CI_PROJECT_DIR/releases/universal_ai_chat_web_ui.tar.gz" -C build/web .
 
   artifacts:
     expire_in: 2 hours
@@ -209,7 +205,7 @@ publish_gitlab_release:
   needs:
     - job: build_android
       artifacts: true
-    - job: build_linux_web
+    - job: build_linux
       artifacts: true
     - job: build_flatpak
       artifacts: true
@@ -249,7 +245,7 @@ publish_gitlab_release:
       release-cli create \
         --name "${RELEASE_NAME}" \
         --tag-name "${CI_COMMIT_TAG}" \
-        --description "Automated GitLab CI/CD release (Android, Linux, Flatpak, AppImage, Windows, macOS, Web) for ${CI_COMMIT_TAG}" \
+        --description "Automated GitLab CI/CD release (Android, Linux, Flatpak, AppImage, Windows, macOS) for ${CI_COMMIT_TAG}" \
         "$@"
 
   artifacts:
