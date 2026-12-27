@@ -94,6 +94,11 @@ class ToolCallsEvent extends ProviderStreamEvent {
   final List<RequestedToolCall> toolCalls;
 }
 
+class GeneratedAttachmentEvent extends ProviderStreamEvent {
+  const GeneratedAttachmentEvent(this.attachment);
+  final ChatAttachment attachment;
+}
+
 class StreamDoneEvent extends ProviderStreamEvent {
   const StreamDoneEvent();
 }

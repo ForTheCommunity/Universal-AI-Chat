@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../models/ai_platform.dart';
+import '../../models/chat_attachment.dart';
 import '../../models/chat_models.dart';
 import '../../models/provider_type.dart';
+import '../../services/file_picker_service.dart';
 import 'markdown_view.dart';
 import 'platform_avatar.dart';
 import 'thinking_block.dart';
@@ -107,6 +109,7 @@ class AssistantMessageCard extends StatelessWidget {
     final model = message.modelSnapshot ?? platform?.model ?? '';
     final content = message.effectiveContent;
     final thoughts = message.effectiveThoughts;
+    final attachments = message.effectiveAttachments;
     final error = message.effectiveError;
 
     return Card(
@@ -174,7 +177,7 @@ class AssistantMessageCard extends StatelessWidget {
             // Main response body
             if (content.isNotEmpty)
               MarkdownView(data: content)
-            else if (isStreaming)
+            else if (isStreaming && attachments.isEmpty)
               Row(
                 children: [
                   SizedBox(
@@ -194,6 +197,12 @@ class AssistantMessageCard extends StatelessWidget {
                   ),
                 ],
               ),
+
+            // AI-generated images / files with one-tap Save via file_picker
+            if (attachments.isNotEmpty) ...[
+              if (content.isNotEmpty) const SizedBox(height: 12),
+              _GeneratedAttachmentsGallery(attachments: attachments),
+            ],
 
             // Error banner
             if (error != null && error.isNotEmpty) ...[
@@ -285,6 +294,184 @@ class AssistantMessageCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _GeneratedAttachmentsGallery extends StatelessWidget {
+  const _GeneratedAttachmentsGallery({required this.attachments});
+
+  final List<ChatAttachment> attachments;
+
+  Future<void> _save(BuildContext context, ChatAttachment att) async {
+    try {
+      final saved = await FilePickerService().saveAttachmentFile(att);
+      if (!context.mounted || saved == null) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Saved to $saved')),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to save ${att.name}: $e')),
+      );
+    }
+  }
+
+  void _openImagePreview(BuildContext context, ChatAttachment att) {
+    final bytes = base64Decode(att.base64Data);
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        insetPadding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${att.name} (${att.formattedSize})',
+                      style: Theme.of(ctx).textTheme.titleSmall,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  FilledButton.tonalIcon(
+                    onPressed: () => _save(ctx, att),
+                    icon: const Icon(Icons.download_rounded, size: 18),
+                    label: const Text('Save'),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: InteractiveViewer(
+                maxScale: 5,
+                child: Image.memory(bytes, fit: BoxFit.contain),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+  }
+
+  IconData _iconForMime(String mime) {
+    final lower = mime.toLowerCase();
+    if (lower.startsWith('audio/')) return Icons.audio_file_outlined;
+    if (lower.startsWith('video/')) return Icons.video_file_outlined;
+    if (lower.contains('pdf')) return Icons.picture_as_pdf_outlined;
+    return Icons.insert_drive_file_outlined;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: [
+        for (final att in attachments)
+          if (att.isImage)
+            Stack(
+              children: [
+                GestureDetector(
+                  onTap: () => _openImagePreview(context, att),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: 340,
+                        maxHeight: 340,
+                      ),
+                      child: Image.memory(
+                        base64Decode(att.base64Data),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => Container(
+                          padding: const EdgeInsets.all(12),
+                          color: scheme.surfaceContainerHighest,
+                          child: Text('Could not render ${att.name}'),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: 8,
+                  bottom: 8,
+                  child: FilledButton.tonalIcon(
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      minimumSize: const Size(0, 30),
+                    ),
+                    onPressed: () => _save(context, att),
+                    icon: const Icon(Icons.download_rounded, size: 15),
+                    label: const Text('Save', style: TextStyle(fontSize: 12)),
+                  ),
+                ),
+              ],
+            )
+          else
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: scheme.outlineVariant),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(_iconForMime(att.mimeType), color: scheme.primary),
+                  const SizedBox(width: 10),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 200),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          att.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelLarge,
+                        ),
+                        Text(
+                          '${att.mimeType} • ${att.formattedSize}',
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  FilledButton.tonalIcon(
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      minimumSize: const Size(0, 30),
+                    ),
+                    onPressed: () => _save(context, att),
+                    icon: const Icon(Icons.download_rounded, size: 15),
+                    label: const Text('Save', style: TextStyle(fontSize: 12)),
+                  ),
+                ],
+              ),
+            ),
+      ],
     );
   }
 }

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../models/ai_platform.dart';
+import '../../models/chat_attachment.dart';
 import '../../models/provider_type.dart';
 import '../../models/thinking_effort.dart';
 import 'provider_client.dart';
@@ -113,6 +114,14 @@ class OpenAiCompatibleClient implements ProviderClient {
           }
         }
 
+        // Support OpenAI-compatible / OpenRouter generated image payloads in delta.images
+        final deltaImages = delta['images'] as List<dynamic>?;
+        if (deltaImages != null) {
+          for (final att in _parseImageEntries(deltaImages)) {
+            yield GeneratedAttachmentEvent(att);
+          }
+        }
+
         final toolCallDeltas = delta['tool_calls'] as List<dynamic>?;
         if (toolCallDeltas != null) {
           for (final rawTc in toolCallDeltas) {
@@ -192,6 +201,13 @@ class OpenAiCompatibleClient implements ProviderClient {
         }
         for (final event in parser.flush()) {
           yield event;
+        }
+      }
+
+      final msgImages = msg['images'] as List<dynamic>?;
+      if (msgImages != null) {
+        for (final att in _parseImageEntries(msgImages)) {
+          yield GeneratedAttachmentEvent(att);
         }
       }
 
@@ -376,6 +392,50 @@ class OpenAiCompatibleClient implements ProviderClient {
     }
 
     return body;
+  }
+
+  List<ChatAttachment> _parseImageEntries(List<dynamic> rawImages) {
+    final result = <ChatAttachment>[];
+    for (var i = 0; i < rawImages.length; i++) {
+      final entry = rawImages[i];
+      String? dataUrl;
+      if (entry is String) {
+        dataUrl = entry;
+      } else if (entry is Map<String, dynamic>) {
+        final imageUrl = entry['image_url'];
+        if (imageUrl is Map<String, dynamic>) {
+          dataUrl = imageUrl['url']?.toString();
+        } else if (entry['url'] != null) {
+          dataUrl = entry['url'].toString();
+        } else if (entry['b64_json'] != null) {
+          dataUrl = 'data:image/png;base64,${entry['b64_json']}';
+        }
+      }
+      if (dataUrl == null || !dataUrl.startsWith('data:')) continue;
+      final commaIdx = dataUrl.indexOf(',');
+      if (commaIdx <= 5) continue;
+      final header = dataUrl.substring(5, commaIdx);
+      final base64Data = dataUrl.substring(commaIdx + 1).trim();
+      if (base64Data.isEmpty) continue;
+      final mime = header.split(';').first.trim();
+      final ext = switch (mime.toLowerCase()) {
+        'image/jpeg' || 'image/jpg' => 'jpg',
+        'image/webp' => 'webp',
+        'image/gif' => 'gif',
+        _ => 'png',
+      };
+      final ts = DateTime.now().microsecondsSinceEpoch;
+      result.add(
+        ChatAttachment(
+          id: 'oai_att_${ts}_$i',
+          name: 'generated_${i + 1}.$ext',
+          mimeType: mime.isEmpty ? 'image/png' : mime,
+          base64Data: base64Data,
+          sizeBytes: (base64Data.length * 3) ~/ 4,
+        ),
+      );
+    }
+    return result;
   }
 
   String _extractErrorMessage(String body, int statusCode) {

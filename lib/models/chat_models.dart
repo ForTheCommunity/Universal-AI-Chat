@@ -7,6 +7,7 @@ class AssistantRevision {
   const AssistantRevision({
     required this.content,
     this.thoughts = '',
+    this.attachments = const [],
     this.toolTraces = const [],
     required this.createdAt,
     this.error,
@@ -14,6 +15,7 @@ class AssistantRevision {
 
   final String content;
   final String thoughts;
+  final List<ChatAttachment> attachments;
   final List<ToolTraceItem> toolTraces;
   final DateTime createdAt;
   final String? error;
@@ -21,6 +23,7 @@ class AssistantRevision {
   Map<String, dynamic> toJson() => {
         'content': content,
         'thoughts': thoughts,
+        'attachments': attachments.map((a) => a.toJson()).toList(),
         'toolTraces': toolTraces.map((t) => t.toJson()).toList(),
         'createdAt': createdAt.millisecondsSinceEpoch,
         'error': error,
@@ -30,6 +33,10 @@ class AssistantRevision {
     return AssistantRevision(
       content: json['content'] as String? ?? '',
       thoughts: json['thoughts'] as String? ?? '',
+      attachments: (json['attachments'] as List<dynamic>?)
+              ?.map((e) => ChatAttachment.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          const [],
       toolTraces: (json['toolTraces'] as List<dynamic>?)
               ?.map((e) => ToolTraceItem.fromJson(e as Map<String, dynamic>))
               .toList() ??
@@ -100,6 +107,11 @@ class ChatMessage {
       (activeRevisionIndex >= 0 && activeRevisionIndex < revisions.length)
           ? revisions[activeRevisionIndex].thoughts
           : thoughts;
+
+  List<ChatAttachment> get effectiveAttachments =>
+      (activeRevisionIndex >= 0 && activeRevisionIndex < revisions.length)
+          ? revisions[activeRevisionIndex].attachments
+          : attachments;
 
   List<ToolTraceItem> get effectiveToolTraces =>
       (activeRevisionIndex >= 0 && activeRevisionIndex < revisions.length)

@@ -90,6 +90,7 @@ sealed class AppEvent with _$AppEvent {
     required String messageId,
     String? content,
     String? thoughts,
+    List<ChatAttachment>? attachments,
     List<ToolTraceItem>? toolTraces,
     String? error,
   }) = AppStreamMessagePatched;

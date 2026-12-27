@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../models/ai_platform.dart';
+import '../../models/chat_attachment.dart';
 import '../../models/thinking_effort.dart';
 import 'provider_client.dart';
 
@@ -133,6 +134,29 @@ class GeminiClient implements ProviderClient {
       final text = part['text'] as String?;
       if (text != null && text.isNotEmpty) {
         yield isThought ? ThinkingDeltaEvent(text) : TextDeltaEvent(text);
+      }
+
+      final inlineData =
+          (part['inlineData'] ?? part['inline_data']) as Map<String, dynamic>?;
+      if (inlineData != null) {
+        final data = inlineData['data']?.toString() ?? '';
+        final mimeType =
+            (inlineData['mimeType'] ?? inlineData['mime_type'])?.toString() ??
+                'image/png';
+        if (data.isNotEmpty) {
+          final ext = _extensionForMime(mimeType);
+          final ts = DateTime.now().microsecondsSinceEpoch;
+          final approxBytes = (data.length * 3) ~/ 4;
+          yield GeneratedAttachmentEvent(
+            ChatAttachment(
+              id: 'gemini_att_${ts}_$i',
+              name: 'generated_${i + 1}.$ext',
+              mimeType: mimeType,
+              base64Data: data,
+              sizeBytes: approxBytes,
+            ),
+          );
+        }
       }
 
       final fnCall = part['functionCall'] as Map<String, dynamic>?;
@@ -331,6 +355,26 @@ class GeminiClient implements ProviderClient {
       }
     }
     return cleaned;
+  }
+
+  String _extensionForMime(String mimeType) {
+    final lower = mimeType.toLowerCase().split(';').first.trim();
+    return switch (lower) {
+      'image/png' => 'png',
+      'image/jpeg' || 'image/jpg' => 'jpg',
+      'image/webp' => 'webp',
+      'image/gif' => 'gif',
+      'audio/mpeg' || 'audio/mp3' => 'mp3',
+      'audio/wav' => 'wav',
+      'audio/ogg' => 'ogg',
+      'video/mp4' => 'mp4',
+      'video/webm' => 'webm',
+      'application/pdf' => 'pdf',
+      'application/json' => 'json',
+      'text/plain' => 'txt',
+      'text/markdown' => 'md',
+      _ => 'bin',
+    };
   }
 
   String _extractError(String body, int statusCode) {

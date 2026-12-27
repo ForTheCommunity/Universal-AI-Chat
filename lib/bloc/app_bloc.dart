@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/ai_platform.dart';
+import '../models/chat_attachment.dart';
 import '../models/chat_models.dart';
 import '../models/tool_models.dart';
 import '../services/credentials_vault.dart';
@@ -574,12 +575,14 @@ class AppBloc extends Bloc<AppEvent, AppState> {
     final updatedRevisions = List<AssistantRevision>.from(msg.revisions);
     if (msg.content.isNotEmpty ||
         msg.thoughts.isNotEmpty ||
+        msg.attachments.isNotEmpty ||
         msg.toolTraces.isNotEmpty ||
         msg.error != null) {
       updatedRevisions.add(
         AssistantRevision(
           content: msg.content,
           thoughts: msg.thoughts,
+          attachments: msg.attachments,
           toolTraces: msg.toolTraces,
           createdAt: msg.createdAt,
           error: msg.error,
@@ -594,6 +597,7 @@ class AppBloc extends Bloc<AppEvent, AppState> {
       (m) => m.copyWith(
         content: '',
         thoughts: '',
+        attachments: const [],
         toolTraces: const [],
         revisions: updatedRevisions,
         activeRevisionIndex: -1,
@@ -674,6 +678,7 @@ class AppBloc extends Bloc<AppEvent, AppState> {
       (m) => m.copyWith(
         content: event.content ?? m.content,
         thoughts: event.thoughts ?? m.thoughts,
+        attachments: event.attachments ?? m.attachments,
         toolTraces: event.toolTraces ?? m.toolTraces,
         error: event.error ?? m.error,
       ),
@@ -727,6 +732,7 @@ class AppBloc extends Bloc<AppEvent, AppState> {
 
     final contentBuf = StringBuffer();
     final thinkingBuf = StringBuffer();
+    final generatedAttachments = <ChatAttachment>[];
     final traces = <ToolTraceItem>[];
     var totalToolCalls = 0;
     var didToolFallback = false;
@@ -734,6 +740,7 @@ class AppBloc extends Bloc<AppEvent, AppState> {
     void patch({
       String? content,
       String? thoughts,
+      List<ChatAttachment>? attachments,
       List<ToolTraceItem>? toolTraces,
       String? error,
     }) {
@@ -744,6 +751,7 @@ class AppBloc extends Bloc<AppEvent, AppState> {
           messageId: assistantMessageId,
           content: content,
           thoughts: thoughts,
+          attachments: attachments,
           toolTraces: toolTraces,
           error: error,
         ),
@@ -779,6 +787,11 @@ class AppBloc extends Bloc<AppEvent, AppState> {
               patch(thoughts: thinkingBuf.toString());
             case ToolCallsEvent(:final toolCalls):
               requestedTools = toolCalls;
+            case GeneratedAttachmentEvent(:final attachment):
+              generatedAttachments.add(attachment);
+              patch(
+                attachments: List<ChatAttachment>.from(generatedAttachments),
+              );
             case StreamErrorEvent(:final message, :final isToolUnsupported):
               roundError = message;
               toolUnsupported = isToolUnsupported;

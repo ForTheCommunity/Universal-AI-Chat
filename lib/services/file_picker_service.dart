@@ -83,6 +83,33 @@ class FilePickerService {
     return savedUri.toString();
   }
 
+  /// Saves any AI-generated or attached file (image, audio, video, document)
+  /// to a user-selected location via `FilePicker.saveFile(...)`.
+  Future<String?> saveAttachmentFile(ChatAttachment attachment) async {
+    final bytes = Uint8List.fromList(base64Decode(attachment.base64Data));
+    final ext = _extensionOf(attachment.name);
+    final savedUri = await FilePicker.saveFile(
+      dialogTitle: 'Save ${attachment.name}',
+      fileName: attachment.name,
+      mimeType: attachment.mimeType,
+      bytes: bytes,
+      linuxOptions: LinuxOptions(
+        saveExtensions: ext != null ? [ext] : null,
+      ),
+      windowsOptions: WindowsOptions(
+        saveExtensions: ext != null ? [ext] : null,
+      ),
+      darwinOptions: DarwinOptions(
+        saveExtensions: ext != null ? [ext] : null,
+      ),
+    );
+    if (savedUri == null) return null;
+    if (savedUri.scheme == 'file') {
+      return savedUri.toFilePath();
+    }
+    return savedUri.toString();
+  }
+
   static String? _extensionOf(String name) {
     final dot = name.lastIndexOf('.');
     if (dot <= 0 || dot == name.length - 1) return null;
